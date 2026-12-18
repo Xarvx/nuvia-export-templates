@@ -1,0 +1,132 @@
+name: Build export templates
+
+# Builds the Windows, Linux and macOS runtimes of Nuvia Engine from the engine repository and attaches them to the
+# release v<engine version>. The Android template is built on a developer machine (needs the Android SDK/NDK on
+# Windows, see tools/android/build_template.ps1 in the engine repo) and uploaded to the same release by hand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      engine_ref:
+        description: "Engine git ref (branch, tag or commit) to build"
+        default: main
+      odin_release:
+        description: "Odin release tag"
+        default: dev-2026-12
+
+permissions:
+  contents: write
+
+env:
+  ENGINE_REPO: Xarvx/nuvia-engine
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04,  dir: linux_x86_64,   binary: nuvia }
+          - { os: macos-14,      dir: macos_arm64,    binary: nuvia }
+          - { os: windows-2022,  dir: windows_x86_64, binary: nuvia.exe }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.ENGINE_REPO }}
+          ref: ${{ inputs.engine_ref }}
+          path: engine
+
+      - uses: laytan/setup-odin@v2
+        with:
+          release: ${{ inputs.odin_release }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl1-mesa-dev libasound2-dev
+
+      - name: macOS dependencies
+        if: runner.os == 'macOS'
+        run: brew install sdl2
+
+      - name: Build vendor:stb static libraries (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: make -C "$(odin root)/vendor/stb/src" unix
+
+      - name: Build runtime (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p out
+          odin build engine/src -o:speed -out:out/nuvia
+
+      - name: Build runtime (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          odin build engine/src -o:speed "-out:out/nuvia.exe" "-resource:engine/src/nuvia.rc"
+          Copy-Item "$(odin root)vendor/sdl2/SDL2.dll" out/
+
+      - name: Bundle SDL2 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cp -L "$(ldconfig -p | grep -m1 'libSDL2-2.0.so.0 ' | awk '{print $NF}')" out/libSDL2-2.0.so.0
+          ldd out/nuvia
+
+      - name: Bundle SDL2 (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cp -L "$(brew --prefix sdl2)/lib/libSDL2-2.0.0.dylib" out/libSDL2-2.0.0.dylib
+          chmod u+w out/libSDL2-2.0.0.dylib
+          orig=$(otool -L out/nuvia | awk '/libSDL2/ {print $1; exit}')
+          echo "binary links $orig"
+          install_name_tool -change "$orig" "@executable_path/../Frameworks/libSDL2-2.0.0.dylib" out/nuvia
+          install_name_tool -id "@rpath/libSDL2-2.0.0.dylib" out/libSDL2-2.0.0.dylib
+          # arm64 binaries must carry a signature; ad-hoc is enough for a local template
+          codesign --force -s - out/libSDL2-2.0.0.dylib
+          codesign --force -s - out/nuvia
+          otool -L out/nuvia
+
+      - name: Smoke test (Linux/macOS/Windows): the runtime starts and validates a project
+        shell: bash
+        run: |
+          bin=out/nuvia; [ -f out/nuvia.exe ] && bin=out/nuvia.exe
+          export LD_LIBRARY_PATH="$PWD/out"
+          "$bin" version
+          "$bin" check engine/examples/hello
+
+      - name: Package
+        shell: bash
+        run: |
+          tar -czf "${{ matrix.dir }}.tar.gz" -C out .
+          ls -l "${{ matrix.dir }}.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.dir }}
+          path: ${{ matrix.dir }}.tar.gz
+
+  release:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.ENGINE_REPO }}
+          ref: ${{ inputs.engine_ref }}
+          path: engine
+      - name: Publish to the release of the engine version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(grep -oP 'ENGINE_VERSION :: "\K[^"]+' engine/src/engine/engine.odin)
+          tag="v$ver"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "Nuvia export templates $ver" \
+              --notes "Prebuilt export templates for Nuvia Engine $ver. Install with: nuvia templates install all"
+          gh release upload "$tag" assets/*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
