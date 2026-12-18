@@ -46,9 +46,18 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl1-mesa-dev libasound2-dev
 
-      - name: macOS dependencies
+      # Homebrew's "sdl2" is now sdl2-compat (a shim that needs libSDL3 at load time), so build the real SDL2 instead.
+      - name: Build SDL2 (macOS)
         if: runner.os == 'macOS'
-        run: brew install sdl2
+        run: |
+          curl -fsSL --retry 5 -o sdl2.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-2.32.8/SDL2-2.32.8.tar.gz
+          tar xzf sdl2.tar.gz
+          cmake -S SDL2-2.32.8 -B sdl2-build -DCMAKE_BUILD_TYPE=Release -DSDL_STATIC=OFF -DSDL_TEST=OFF \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl2"
+          cmake --build sdl2-build -j 4
+          cmake --install sdl2-build
+          ls -l "$RUNNER_TEMP/sdl2/lib"
+          echo "SDL2_PREFIX=$RUNNER_TEMP/sdl2" >> "$GITHUB_ENV"
 
       - name: Build vendor:stb static libraries (Linux/macOS)
         if: runner.os != 'Windows'
@@ -68,7 +77,11 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           mkdir -p out
-          odin build engine/src -o:speed -define:NUVIA_JOLT=true -out:out/nuvia
+          if [ "$(uname -s)" = Darwin ]; then
+            odin build engine/src -o:speed -define:NUVIA_JOLT=true "-extra-linker-flags:-L$SDL2_PREFIX/lib" -out:out/nuvia
+          else
+            odin build engine/src -o:speed -define:NUVIA_JOLT=true -out:out/nuvia
+          fi
 
       - name: Build Jolt Physics static libraries (Windows; Physics3D)
         if: runner.os == 'Windows'
@@ -92,7 +105,7 @@ jobs:
       - name: Bundle SDL2 (macOS)
         if: runner.os == 'macOS'
         run: |
-          cp -L "$(brew --prefix sdl2)/lib/libSDL2-2.0.0.dylib" out/libSDL2-2.0.0.dylib
+          cp -L "$SDL2_PREFIX/lib/libSDL2-2.0.0.dylib" out/libSDL2-2.0.0.dylib
           chmod u+w out/libSDL2-2.0.0.dylib
           orig=$(otool -L out/nuvia | awk '/libSDL2/ {print $1; exit}')
           echo "binary links $orig"
@@ -102,33 +115,6 @@ jobs:
           codesign --force -s - out/libSDL2-2.0.0.dylib
           codesign --force -s - out/nuvia
           otool -L out/nuvia
-
-      - name: Diagnose a hanging start (macOS)
-        if: runner.os == 'macOS'
-        continue-on-error: true
-        timeout-minutes: 3
-        run: |
-          mkdir -p smoke/MacOS smoke/Frameworks
-          cp out/nuvia smoke/MacOS/; cp out/*.dylib smoke/Frameworks/
-          otool -L smoke/MacOS/nuvia
-          smoke/MacOS/nuvia version & pid=$!
-          sleep 6
-          sample $pid 2 -file sample.txt || true
-          head -80 sample.txt || true
-          kill -9 $pid || true
-          env | grep -i sdl || echo "no SDL env"
-          # what does SDL's dialog say?
-          cat > lldb.cmds <<'LLDB'
-          breakpoint set -r error_dialog
-          run
-          register read x0 x1
-          memory read -f s $x0
-          memory read -f s $x1
-          bt 6
-          kill
-          LLDB
-          lldb --batch -s lldb.cmds smoke/MacOS/nuvia version 2>&1 | head -40 || true
-          sw_vers; brew list --versions sdl2
 
       - name: Smoke test - runtime starts and validates a project
         timeout-minutes: 3
