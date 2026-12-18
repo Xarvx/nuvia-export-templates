@@ -104,6 +104,7 @@ jobs:
           otool -L out/nuvia
 
       - name: Smoke test - runtime starts and validates a project
+        timeout-minutes: 3
         shell: bash
         run: |
           bin=out/nuvia; [ -f out/nuvia.exe ] && bin=out/nuvia.exe
@@ -113,11 +114,13 @@ jobs:
             bin=smoke/MacOS/nuvia
           fi
           export LD_LIBRARY_PATH="$PWD/out"
+          set -x
           "$bin" version
           "$bin" check engine/examples/hello
 
       - name: Physics3D smoke test (informational)
         continue-on-error: true
+        timeout-minutes: 3
         shell: bash
         run: |
           bin=out/nuvia; [ -f out/nuvia.exe ] && bin=out/nuvia.exe
