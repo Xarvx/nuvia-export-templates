@@ -58,7 +58,7 @@ jobs:
 
       - name: Build vendor:box2d static library (Linux; Windows and macOS ship theirs)
         if: runner.os == 'Linux'
-        run: sh "$(odin root)/vendor/box2d/build_box2d.sh"
+        run: bash "$(odin root)/vendor/box2d/build_box2d.sh"
 
       - name: Build Jolt Physics static libraries (Linux/macOS; Physics3D)
         if: runner.os != 'Windows'
