@@ -60,18 +60,27 @@ jobs:
         if: runner.os == 'Linux'
         run: sh "$(odin root)/vendor/box2d/build_box2d.sh"
 
+      - name: Build Jolt Physics static libraries (Linux/macOS; Physics3D)
+        if: runner.os != 'Windows'
+        run: sh engine/tools/jolt/build_posix.sh "$RUNNER_TEMP/nuvia-jolt"
+
       - name: Build runtime (Linux/macOS)
         if: runner.os != 'Windows'
         run: |
           mkdir -p out
-          odin build engine/src -o:speed -out:out/nuvia
+          odin build engine/src -o:speed -define:NUVIA_JOLT=true -out:out/nuvia
+
+      - name: Build Jolt Physics static libraries (Windows; Physics3D)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./engine/tools/jolt/build_windows_ci.ps1 -Work "$env:RUNNER_TEMP\nuvia-jolt"
 
       - name: Build runtime (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
-          odin build engine/src -o:speed "-out:out/nuvia.exe" "-resource:engine/src/nuvia.rc"
+          odin build engine/src -o:speed -define:NUVIA_JOLT=true "-out:out/nuvia.exe" "-resource:engine/src/nuvia.rc"
           Copy-Item "$(odin root)vendor/sdl2/SDL2.dll" out/
 
       - name: Bundle SDL2 (Linux)
@@ -106,6 +115,16 @@ jobs:
           export LD_LIBRARY_PATH="$PWD/out"
           "$bin" version
           "$bin" check engine/examples/hello
+
+      - name: Physics3D smoke test (informational)
+        continue-on-error: true
+        shell: bash
+        run: |
+          bin=out/nuvia; [ -f out/nuvia.exe ] && bin=out/nuvia.exe
+          [ "$(uname -s)" = Darwin ] && bin=smoke/MacOS/nuvia
+          export LD_LIBRARY_PATH="$PWD/out" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy NUVIA_QUIT_AFTER_FRAMES=120
+          "$bin" run engine/examples/physics3d 2>&1 | tee physics.log
+          ! grep -Ei "error|panic" physics.log
 
       - name: Package
         shell: bash
