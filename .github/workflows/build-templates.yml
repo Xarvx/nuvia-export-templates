@@ -103,6 +103,20 @@ jobs:
           codesign --force -s - out/nuvia
           otool -L out/nuvia
 
+      - name: Diagnose a hanging start (macOS)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          mkdir -p smoke/MacOS smoke/Frameworks
+          cp out/nuvia smoke/MacOS/; cp out/*.dylib smoke/Frameworks/
+          otool -L smoke/MacOS/nuvia
+          smoke/MacOS/nuvia version & pid=$!
+          sleep 6
+          sample $pid 2 -file sample.txt || true
+          head -80 sample.txt || true
+          kill -9 $pid || true
+
       - name: Smoke test - runtime starts and validates a project
         timeout-minutes: 3
         shell: bash
