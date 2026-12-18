@@ -117,17 +117,18 @@ jobs:
           head -80 sample.txt || true
           kill -9 $pid || true
           env | grep -i sdl || echo "no SDL env"
-          # same runtime without Jolt: is the hang ours or SDL's on this runner image?
-          odin build engine/src -o:speed -out:out/nuvia_nojolt
-          cp out/nuvia_nojolt smoke/MacOS/nuvia_nojolt
-          install_name_tool -change "$(otool -L out/nuvia_nojolt | awk '/libSDL2/ {print $1; exit}')" "@executable_path/../Frameworks/libSDL2-2.0.0.dylib" smoke/MacOS/nuvia_nojolt
-          codesign --force -s - smoke/MacOS/nuvia_nojolt
-          smoke/MacOS/nuvia_nojolt version & pid2=$!
-          sleep 6
-          if kill -0 $pid2 2>/dev/null; then echo "NOJOLT ALSO HANGS"; kill -9 $pid2; else echo "NOJOLT STARTS FINE"; fi
-          # the SDL dylib on its own
-          otool -L smoke/Frameworks/libSDL2-2.0.0.dylib | head -5
-          codesign -dv smoke/Frameworks/libSDL2-2.0.0.dylib 2>&1 | head -5
+          # what does SDL's dialog say?
+          cat > lldb.cmds <<'LLDB'
+          breakpoint set -r error_dialog
+          run
+          register read x0 x1
+          memory read -f s $x0
+          memory read -f s $x1
+          bt 6
+          kill
+          LLDB
+          lldb --batch -s lldb.cmds smoke/MacOS/nuvia version 2>&1 | head -40 || true
+          sw_vers; brew list --versions sdl2
 
       - name: Smoke test - runtime starts and validates a project
         timeout-minutes: 3
