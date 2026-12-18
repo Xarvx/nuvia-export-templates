@@ -88,7 +88,7 @@ jobs:
           codesign --force -s - out/nuvia
           otool -L out/nuvia
 
-      - name: Smoke test (Linux/macOS/Windows): the runtime starts and validates a project
+      - name: Smoke test - runtime starts and validates a project
         shell: bash
         run: |
           bin=out/nuvia; [ -f out/nuvia.exe ] && bin=out/nuvia.exe
