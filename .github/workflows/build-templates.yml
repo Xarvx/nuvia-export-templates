@@ -27,7 +27,7 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-22.04,  dir: linux_x86_64,   binary: nuvia }
-          - { os: macos-14,      dir: macos_arm64,    binary: nuvia }
+          - { os: macos-latest, dir: macos_arm64,    binary: nuvia }
           - { os: windows-2022,  dir: windows_x86_64, binary: nuvia.exe }
     runs-on: ${{ matrix.os }}
     steps:
@@ -52,7 +52,9 @@ jobs:
 
       - name: Build vendor:stb static libraries (Linux/macOS)
         if: runner.os != 'Windows'
-        run: make -C "$(odin root)/vendor/stb/src" unix
+        run: |
+          mkdir -p "$(odin root)/vendor/stb/lib/darwin"
+          sh "$(odin root)/vendor/stb/src/build_stb.sh"
 
       - name: Build runtime (Linux/macOS)
         if: runner.os != 'Windows'
