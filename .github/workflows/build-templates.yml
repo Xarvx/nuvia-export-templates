@@ -94,6 +94,11 @@ jobs:
         shell: bash
         run: |
           bin=out/nuvia; [ -f out/nuvia.exe ] && bin=out/nuvia.exe
+          if [ "$(uname -s)" = Darwin ]; then  # same layout as inside the exported .app
+            mkdir -p smoke/MacOS smoke/Frameworks
+            cp out/nuvia smoke/MacOS/; cp out/*.dylib smoke/Frameworks/
+            bin=smoke/MacOS/nuvia
+          fi
           export LD_LIBRARY_PATH="$PWD/out"
           "$bin" version
           "$bin" check engine/examples/hello
