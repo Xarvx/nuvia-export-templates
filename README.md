@@ -25,3 +25,5 @@ Set `NUVIA_TEMPLATES_URL` to use a mirror or a local folder served over HTTP.
 Status of each template (what has actually been run on real hardware) is tracked in the engine's [docs/EXPORT.md](https://github.com/Xarvx/nuvia-engine/blob/main/docs/EXPORT.md).
 
 Third-party code redistributed inside the templates: SDL2 (zlib license), stb libraries (public domain / MIT).
+
+License: zlib (see `LICENSE`).
