@@ -118,16 +118,15 @@ jobs:
           "$bin" version
           "$bin" check engine/examples/hello
 
-      - name: Physics3D smoke test (informational)
-        continue-on-error: true
+      - name: Physics smoke test (Jolt 3D + Box2D 2D)
         timeout-minutes: 3
         shell: bash
         run: |
           bin=out/nuvia; [ -f out/nuvia.exe ] && bin=out/nuvia.exe
           [ "$(uname -s)" = Darwin ] && bin=smoke/MacOS/nuvia
-          export LD_LIBRARY_PATH="$PWD/out" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy NUVIA_QUIT_AFTER_FRAMES=120
-          "$bin" run engine/examples/physics3d 2>&1 | tee physics.log
-          ! grep -Ei "error|panic" physics.log
+          export LD_LIBRARY_PATH="$PWD/out" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy NUVIA_QUIT_AFTER_FRAMES=900
+          "$bin" run engine/tests/ci/physics_smoke 2>&1 | tee physics.log
+          grep -q PHYSICS_SMOKE_OK physics.log
 
       - name: Package
         shell: bash
