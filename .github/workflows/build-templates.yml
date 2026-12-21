@@ -73,14 +73,21 @@ jobs:
         if: runner.os != 'Windows'
         run: sh engine/tools/jolt/build_posix.sh "$RUNNER_TEMP/nuvia-jolt"
 
+      # Complex scripts (Devanagari, Thai...). Optional: if it fails the runtime is built without it.
+      - name: Build HarfBuzz static library (Linux/macOS)
+        id: hb_posix
+        if: runner.os != 'Windows'
+        continue-on-error: true
+        run: sh engine/tools/harfbuzz/build_posix.sh "$RUNNER_TEMP/nuvia-harfbuzz"
+
       - name: Build runtime (Linux/macOS)
         if: runner.os != 'Windows'
         run: |
           mkdir -p out
           if [ "$(uname -s)" = Darwin ]; then
-            odin build engine/src -o:speed -define:NUVIA_JOLT=true "-extra-linker-flags:-L$SDL2_PREFIX/lib" -out:out/nuvia
+            odin build engine/src -o:speed -define:NUVIA_JOLT=true -define:NUVIA_HARFBUZZ=${{ steps.hb_posix.outcome == 'success' }} "-extra-linker-flags:-L$SDL2_PREFIX/lib" -out:out/nuvia
           else
-            odin build engine/src -o:speed -define:NUVIA_JOLT=true -out:out/nuvia
+            odin build engine/src -o:speed -define:NUVIA_JOLT=true -define:NUVIA_HARFBUZZ=${{ steps.hb_posix.outcome == 'success' }} -out:out/nuvia
           fi
 
       - name: Build Jolt Physics static libraries (Windows; Physics3D)
@@ -88,12 +95,19 @@ jobs:
         shell: pwsh
         run: ./engine/tools/jolt/build_windows_ci.ps1 -Work "$env:RUNNER_TEMP\nuvia-jolt"
 
+      - name: Build HarfBuzz static library (Windows)
+        id: hb_win
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: ./engine/tools/harfbuzz/build_windows.ps1 -Crt MD -Work "$env:RUNNER_TEMP\nuvia-harfbuzz"
+
       - name: Build runtime (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
-          odin build engine/src -o:speed -define:NUVIA_JOLT=true "-out:out/nuvia.exe" "-resource:engine/src/nuvia.rc"
+          odin build engine/src -o:speed -define:NUVIA_JOLT=true "-define:NUVIA_HARFBUZZ=${{ steps.hb_win.outcome == 'success' }}" "-out:out/nuvia.exe" "-resource:engine/src/nuvia.rc"
           Copy-Item "$(odin root)vendor/sdl2/SDL2.dll" out/
 
       - name: Bundle SDL2 (Linux)
