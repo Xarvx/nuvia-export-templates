@@ -103,7 +103,7 @@ jobs:
         if: runner.os == 'Windows'
         continue-on-error: true
         shell: pwsh
-        run: ./engine/tools/harfbuzz/build_windows.ps1 -Crt MD -Work "$env:RUNNER_TEMP\nuvia-harfbuzz"
+        run: ./engine/tools/harfbuzz/build_windows.ps1 -Work "$env:RUNNER_TEMP\nuvia-harfbuzz"
 
       - name: Build runtime (Windows)
         if: runner.os == 'Windows'
@@ -111,6 +111,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
           odin build engine/src -o:speed -define:NUVIA_JOLT=true "-define:NUVIA_HARFBUZZ=${{ steps.hb_win.outcome == 'success' }}" "-out:out/nuvia.exe" "-resource:engine/src/nuvia.rc"
+          if ($LASTEXITCODE -ne 0) { throw "odin build failed" }
           Copy-Item "$(odin root)vendor/sdl2/SDL2.dll" out/
 
       - name: Bundle SDL2 (Linux)
