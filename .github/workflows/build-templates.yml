@@ -30,6 +30,7 @@ jobs:
           - { os: macos-latest, dir: macos_arm64,    binary: nuvia }
           - { os: windows-2022,  dir: windows_x86_64, binary: nuvia.exe }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,6 +77,7 @@ jobs:
       # Complex scripts (Devanagari, Thai...). Optional: if it fails the runtime is built without it.
       - name: Build HarfBuzz static library (Linux/macOS)
         id: hb_posix
+        timeout-minutes: 15
         if: runner.os != 'Windows'
         continue-on-error: true
         run: sh engine/tools/harfbuzz/build_posix.sh "$RUNNER_TEMP/nuvia-harfbuzz"
@@ -97,6 +99,7 @@ jobs:
 
       - name: Build HarfBuzz static library (Windows)
         id: hb_win
+        timeout-minutes: 15
         if: runner.os == 'Windows'
         continue-on-error: true
         shell: pwsh
